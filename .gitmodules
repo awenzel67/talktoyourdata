@@ -1,0 +1,3 @@
+[submodule "data"]
+	path = data
+	url = https://github.com/awenzel67/text-to-query-benchmark.git
