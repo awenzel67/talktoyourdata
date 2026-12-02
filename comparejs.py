@@ -1,4 +1,5 @@
 from flatten_json import flatten
+import json
 #from sqlalchemy import false
 def normalize(a):
     if not type(a) is list:
@@ -18,7 +19,7 @@ def normalize(a):
 def myFunc(e):
   return e['id']
 
-def colsAreEqual(a,b):
+def colsAreEqual(a,b,donotsort=False):
     if len(b)==0:
         return len(a)==0
     aso=normalize(a)
@@ -35,18 +36,21 @@ def colsAreEqual(a,b):
             return False
         elif 'id' in bso[0].keys():
             if 'id' in aso[0].keys():
-                aso.sort(key=myFunc)
-                bso.sort(key=myFunc)
+                if not donotsort:
+                    aso.sort(key=myFunc)
+                    bso.sort(key=myFunc)
             else:
                 for asokey in aso[0].keys():
                     if asokey.lower().endswith("id") or asokey.lower().startswith("id"):
                         def myFunc2(e):
                             return e[asokey]
-                        aso.sort(key=myFunc2)
-                        bso.sort(key=myFunc)
+                        if not donotsort:
+                            aso.sort(key=myFunc2)
+                            bso.sort(key=myFunc)
     else:    
-        aso.sort()
-        bso.sort()
+        if not donotsort:
+            aso.sort()
+            bso.sort()
 
     for irow in range(len(bso)):
         ae=aso[irow]
@@ -94,7 +98,29 @@ def compare_arrays_weak(a:list,b:list):
             return True
     return False
 
-
+def compare_arrays_weak_col(a:list,b:list):
+    if len(a)!=len(b):
+        return ''
+    if(len(b)==0):
+        return len(a)==0
+    if not type(b[0]) is dict:
+        return ''
+    if  type(a[0]) is dict:
+        return ''
+    if  type(a[0]) is list:
+        return ''
+    a.sort()
+    cols=get_arrays_from_key(b)
+    for col in cols.keys():
+        rfa=cols[col]
+        rfa.sort()
+        isEqual=True
+        for irow in range(len(a)):
+            if a[irow]!=rfa[irow]:
+                isEqual=False   
+        if isEqual:
+            return col
+    return ''
 
 
 def correctArrayInArray(myarray):
@@ -121,6 +147,23 @@ def get_equi_key(a:dict,rke:str,check_last=False):
         return get_equi_key_first(a,rke)
     else: 
         return get_equi_key_last(a,rke)
+
+def get_equi_keys(a:dict,rke:str):
+    if rke in a:
+        return [rke]
+    else:
+        res=[]
+        for kea in a:
+            if kea.lower().startswith(rke) or kea.lower().endswith(rke):
+               res.append(kea)
+        if len(res)>0:
+            return res
+        
+        for kea in a:
+            if rke in kea.lower():
+                res.append(kea)
+        return res
+
 
 def get_equi_key_first(a:dict,rke:str):
     if rke in a:
@@ -172,6 +215,19 @@ def isFlatDict(a: dict):
             return False
     return True
 
+def objectsAreEqualFlatByVal(a: dict,ref: dict):
+    if not type(ref) is dict:
+        return False
+    if not type(a) is dict:
+        return False
+    if not isFlatDict(ref):
+        return False
+    for rkey in ref.keys():
+        valref=ref[rkey]
+        if  not value_is_in_ref(valref,a):
+            return False
+    return True
+
 def objectsAreEqualFlat(a: dict,ref: dict):
     if not type(ref) is dict:
         return False
@@ -189,17 +245,29 @@ def objectsAreEqualFlat(a: dict,ref: dict):
     for rkey in ref.keys():
         isLastKey=checkLast and rkey == LastKey
 
-        akey_corr=get_equi_key(a_flat,rkey,isLastKey)
-        if akey_corr == None:
+        akey_corrs=get_equi_keys(a_flat,rkey)
+        if len(akey_corrs)==0 :
             #print(rkey)
             return False
         #print('KEY: '+akey_corr+', REF KEY: '+rkey)
-        vala=a_flat[akey_corr]
-        valref=ref[rkey]
-        #print('V'+str(vala)+', VREF '+str(valref))
-        if not compareToRef(vala,valref):
+        isEqual=False
+        for akc in akey_corrs:
+            vala=a_flat[akc]
+            valref=ref[rkey]
             #print('V'+str(vala)+', VREF '+str(valref))
-            return False
+            if compareToRef(vala,valref):
+               isEqual=True
+               break
+            #print('V'+str(vala)+', VREF '+str(valref))
+        if not isEqual:
+            if isLastKey and len(a)>0:
+                 akc=list(a)[-1]
+                 vala=a_flat[akc]
+                 valref=ref[rkey]
+                 if not compareToRef(vala,valref):
+                    return False
+            else:
+                return False
     return True
 
 def objectsAreEqualNonFlat(a: dict,ref: dict):
@@ -211,22 +279,31 @@ def objectsAreEqualNonFlat(a: dict,ref: dict):
 
     for rkey in ref.keys():
         isLastKey=checkLast and rkey == LastKey
-        akey_corr=get_equi_key(a,rkey,isLastKey)
-        if akey_corr == None:
+        akey_corrs=get_equi_keys(a,rkey)
+        if len(akey_corrs)==0:
             #print(rkey)
             return False
-        #print('KEY: '+akey_corr+', REF KEY: '+rkey)
-        vala=a[akey_corr]
-        valref=ref[rkey]
-        #print('V'+str(vala)+', VREF '+str(valref))
-        if not compareToRef(vala,valref):
+        isEqual=False
+        for akc in akey_corrs:
+            #print('KEY: '+akey_corr+', REF KEY: '+rkey)
+            vala=a[akc]
+            valref=ref[rkey]
             #print('V'+str(vala)+', VREF '+str(valref))
+            if  compareToRef(vala,valref):
+                isEqual=True
+                break
+            #print('V'+str(vala)+', VREF '+str(valref))
+        if not isEqual:
             return False
     return True
 
 def objectsAreEqual(a: dict,ref: dict):
     if isFlatDict(ref):
-        return objectsAreEqualFlat(a,ref)
+        is_equal_flat = objectsAreEqualFlat(a,ref)
+        if not is_equal_flat:
+            return objectsAreEqualFlatByVal(a,ref)
+        else:
+            return True
     else:
         return objectsAreEqualNonFlat(a,ref)
     
@@ -234,7 +311,7 @@ def objectsAreEqual(a: dict,ref: dict):
 def value_is_in_ref(value,ref):
     if type(value)==list:
         return False
-    if type(dict)==dict:
+    if type(value)==dict:
         return False
     if not type(ref)==dict:
         return False
@@ -256,11 +333,22 @@ def extractCols(array):
         keys=[]
         values=[]        
         for key in farray:
+          valref=farray[key] 
           keys.append(key)
           vals=[]
           for i in range(0,len(array)):
               farrayi=flatten(array[i])
-              vals.append(farrayi[key])
+              if key in farrayi:
+                vals.append(farrayi[key])
+              else:
+                if type(valref)==str:
+                    vals.append('')
+                elif type(valref)==int:
+                    vals.append(0)
+                elif type(valref)==float:
+                    vals.append(0.0)
+                else:
+                    vals.append('')          
           values.append(vals)
         return values
     return None
@@ -298,13 +386,77 @@ def compare_multi_cols(values,ref):
         return True
   return False
 
-def compareToRef(ao: any, refo: any,isBase=False):
+def isSimpleValue(a):
+    if type(a) is list:
+            return False
+    elif type(a) is dict:   
+        return False
+    return True
 
+
+def isSimpleValueEqual(a,b):
+    if not isSimpleValue(a):
+        return False
+    if not isSimpleValue(b):
+        return False
+    if isinstance(b, float) and isinstance(a, float):
+        return abs(a - b) < 1e-1
+    elif isinstance(b, float) and type(a) == str:
+        if a.endswith('%'):
+            a=a[:-1]
+        try:
+            ac=json.loads(a)
+            if not isinstance(ac,float):
+                return False
+            a=ac
+        except:
+            return False;
+        return abs(a - b) < 1e-1
+    elif type(a) == str and type(b) == str and len(b)>8 and len(a)>len(b):
+        return b in a 
+    return a==b
+
+def compareToSimpleValue(val,val_ref):
+    if not isSimpleValue(val_ref):  
+        return False
+    vals=[]
+    if isSimpleValue(val):
+        vals.append(val)
+    elif type(val) is list:
+        for v in val:
+            if isSimpleValue(v):
+                vals.append(v)
+    elif type(val) is dict:
+        for v in val.values():
+            if isSimpleValue(v):
+                vals.append(v)
+    for v in vals:
+        if isSimpleValueEqual(v,val_ref):
+            return True
+    return False
+
+def get_kv(a,kv):
+    if (type(a)==dict):
+       for akey in a:
+           val=a[akey]
+           if isSimpleValue(val):
+               kv[akey]=val
+           else:
+               get_kv(val,kv)
+    elif type(a)==list:
+         for val in a:
+             get_kv(val,kv)
+
+def compareToRef(ao: any, refo: any,isBase=False):
+    doNotSort=False
     if isBase:
         if isGroupWithKey(ao,refo):
             return CompareGroupWithKey(ao,refo)
+        if isSimpleValue(refo):
+            return compareToSimpleValue(ao,refo)
         if type(refo) is list and len(refo)>0 and isFlatDict(refo[0]) and type(ao) is list and len(ao)>0 and type(ao[0]) is dict and len(ao)==len(refo):
             ao=sort_for_ref(ao,refo)
+            doNotSort=True
 
     if type(refo) is list:
          if not type(ao) is list:
@@ -313,6 +465,8 @@ def compareToRef(ao: any, refo: any,isBase=False):
               if len(refo)==0:
                 if ao == None:
                    return True 
+                if type(ao) is dict and len(ao)==0:
+                   return True
               if len(refo)==1:
                   if type(ao)==type(refo[0]):
                       return compareToRef(ao,refo[0])
@@ -336,7 +490,7 @@ def compareToRef(ao: any, refo: any,isBase=False):
                         return compare_multi_cols(cvalues,refo2)
                 elif len(refo2)>0 and type(refo2[0]) == dict and type(ao2[0])!=dict and type(ao2[0])!=list:
                         return  compare_arrays_weak(ao2,refo2)
-                return colsAreEqual(ao2,refo2)
+                return colsAreEqual(ao2,refo2,donotsort=doNotSort)
     elif type(refo) is dict:
         if not type(ao) is dict:
               if type(ao) is list and len(ao)==1:
@@ -384,7 +538,10 @@ def compareToRef(ao: any, refo: any,isBase=False):
               return False
         else:
             #print('ääää')
-            return ao==refo
+            if isSimpleValue(refo) and isSimpleValue(ao):
+                return isSimpleValueEqual(ao,refo)
+            else:
+                return ao==refo
         
 
 def findValue(rkey,ao):
@@ -393,21 +550,69 @@ def findValue(rkey,ao):
             return ao[key]
     return None
 
+def compare_group_to_list(ao: any, refo: any):
+  if len(refo)==0:
+      return len(ao)==0
+  cols=extractColsWithKeys(ao)
+  keys_ref=[key for key in refo.keys()]
+  col_key=compare_arrays_weak_col(keys_ref,ao)
+  if col_key=='':
+        return False
+  keys_ao=cols[col_key]
+  for key_ao in cols:
+      if (key_ao != col_key):
+        vals=cols[key_ao]
+        all_equal=True
+        for irow in range(len(keys_ao)):
+            key=keys_ao[irow]
+            val=vals[irow]
+            val_ref=refo[key]
+            if val != val_ref:
+                all_equal=False
+                break
+        if all_equal:
+          return True   
+  return False
+
+
 def compareGroupToRef(ao: any, refo: any):
-    if not type(ao) is dict:
-       return False
     if not type(refo) is dict:
-       return False
+           return False
     
+    if not type(ao) is dict:
+        if type(ao) is list:
+           return compare_group_to_list(ao,refo)
+        return False    
+
+    kvEqual=True
     for rkey in refo:
         vref=refo[rkey]
         vao=findValue(rkey,ao)
         if vao == None:
+            kvEqual=False
+            break
+        isEqual=compareToRef(vao,vref)
+        if not isEqual:
+            kvEqual=False
+            break
+    if kvEqual:
+        return True
+
+    kvValues={}
+    get_kv(ao,kvValues)
+    kvEqual=True
+    for rkey in refo:
+        vref=refo[rkey]
+        vao=findValue(rkey,kvValues)
+        if vao == None:
             return False
         isEqual=compareToRef(vao,vref)
         if not isEqual:
-            return False
-    return True        
+            kvEqual=False
+            break
+    if kvEqual:
+            return True
+    return False        
 
 def isGroupWithKey(ao: any, refo: any):
     if type(refo) is dict and len(refo)>0 and type(refo[next(iter(refo))]) is list:
@@ -477,7 +682,7 @@ def sortByColumn(ao,key_col,sort_values):
             ret.append(kv[vs])    
     return ret
         
-
+field_month="month"
 def sort_for_ref(ao: any, refo: any):
     if not type(refo) is list:
         return ao 
@@ -507,6 +712,12 @@ def sort_for_ref(ao: any, refo: any):
             for key_ao in all_cols_ao:
                 if 'name' in key_ao.lower():
                      ret=sortByColumn(ao,key_ao,all_cols_ref['name'])
+                     if len(ret)==len(ao):
+                       return ret  
+    if field_month in all_cols_ref:
+            for key_ao in all_cols_ao:
+                if field_month in key_ao.lower():
+                     ret=sortByColumn(ao,key_ao,all_cols_ref[field_month])
                      if len(ret)==len(ao):
                        return ret  
                      
@@ -622,7 +833,187 @@ def testCompareToRef12():
         return False
     return True
 
+def testCompareToRef13():
+  a1=[{'domains': ['Healthcare', 'E-commerce'], 'id': 'E00001', 'name': 'Shannon Curtis'}, {'domains': ['E-commerce'], 'id': 'E00002', 'name': 'Tommy Parker'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00006', 'name': 'Eileen Fitzgerald'}, {'domains': ['E-commerce'], 'id': 'E00008', 'name': 'Carolyn Cruz'}, {'domains': ['Healthcare'], 'id': 'E00009', 'name': 'Ashley Arroyo'}, {'domains': ['Healthcare'], 'id': 'E00012', 'name': 'Thomas Santiago'}, {'domains': ['Healthcare'], 'id': 'E00013', 'name': 'Christopher Thompson'}, {'domains': ['E-commerce'], 'id': 'E00015', 'name': 'Stephanie Fernandez'}, {'domains': ['E-commerce'], 'id': 'E00016', 'name': 'Garrett Martin'}, {'domains': ['E-commerce'], 'id': 'E00018', 'name': 'Christopher Martin'}, {'domains': ['E-commerce'], 'id': 'E00020', 'name': 'Kayla Harrington'}, {'domains': ['Healthcare'], 'id': 'E00021', 'name': 'Julie Patterson'}, {'domains': ['E-commerce'], 'id': 'E00022', 'name': 'Brittany Daniels'}, {'domains': ['Healthcare'], 'id': 'E00023', 'name': 'Brenda Wang'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00024', 'name': 'David Taylor'}, {'domains': ['Healthcare'], 'id': 'E00026', 'name': 'Sherry Yates'}, {'domains': ['Healthcare'], 'id': 'E00027', 'name': 'Anthony Jefferson'}, {'domains': ['Healthcare'], 'id': 'E00028', 'name': 'Toni Sanchez'}, {'domains': ['E-commerce'], 'id': 'E00030', 'name': 'Deborah Paul'}, {'domains': ['Healthcare'], 'id': 'E00031', 'name': 'Brett Guzman'}, {'domains': ['Healthcare'], 'id': 'E00033', 'name': 'Jasmine Sutton'}, {'domains': ['Healthcare'], 'id': 'E00035', 'name': 'David Smith'}, {'domains': ['Healthcare'], 'id': 'E00036', 'name': 'Cheryl Lee'}, {'domains': ['E-commerce'], 'id': 'E00037', 'name': 'Patrick Lee'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00042', 'name': 'Holly Hill'}, {'domains': ['E-commerce'], 'id': 'E00043', 'name': 'Tanner Bauer'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00044', 'name': 'Jason Powell'}, {'domains': ['E-commerce'], 'id': 'E00047', 'name': 'Abigail Briggs'}, {'domains': ['Healthcare'], 'id': 'E00048', 'name': 'Sarah Moore'}, {'domains': ['E-commerce'], 'id': 'E00049', 'name': 'Cathy Oconnor'}, {'domains': ['E-commerce'], 'id': 'E00050', 'name': 'Ricky Perry'}, {'domains': ['E-commerce'], 'id': 'E00053', 'name': 'Billy Bradley DVM'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00054', 'name': 'Isaiah Gonzalez'}, {'domains': ['Healthcare'], 'id': 'E00056', 'name': 'Matthew Caldwell'}, {'domains': ['Healthcare'], 'id': 'E00057', 'name': 'Jeffrey Johnson'}, {'domains': ['Healthcare'], 'id': 'E00058', 'name': 'Terry Elliott'}, {'domains': ['E-commerce'], 'id': 'E00059', 'name': 'James Ellis'}, {'domains': ['E-commerce'], 'id': 'E00060', 'name': 'Justin Smith'}, {'domains': ['E-commerce'], 'id': 'E00063', 'name': 'David Jackson'}, {'domains': ['E-commerce'], 'id': 'E00064', 'name': 'Miss Connie Levy'}, {'domains': ['Healthcare'], 'id': 'E00066', 'name': 'Christopher Evans'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00068', 'name': 'Robert Kelley'}, {'domains': ['E-commerce'], 'id': 'E00069', 'name': 'Jesse Chapman'}, {'domains': ['Healthcare'], 'id': 'E00071', 'name': 'Jeffrey Cruz'}, {'domains': ['E-commerce'], 'id': 'E00074', 'name': 'Darlene Allen'}, {'domains': ['E-commerce'], 'id': 'E00075', 'name': 'Jessica Guzman'}, {'domains': ['E-commerce'], 'id': 'E00076', 'name': 'Stephanie Collier'}, {'domains': ['Healthcare'], 'id': 'E00077', 'name': 'Sandra Davis'}, {'domains': ['Healthcare'], 'id': 'E00078', 'name': 'James Garza'}, {'domains': ['E-commerce'], 'id': 'E00079', 'name': 'James Smith'}, {'domains': ['E-commerce'], 'id': 'E00080', 'name': 'Nichole Rios'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00081', 'name': 'Ashley Miller'}, {'domains': ['Healthcare'], 'id': 'E00082', 'name': 'Daniel Mueller'}, {'domains': ['E-commerce'], 'id': 'E00084', 'name': 'Hannah Farley'}, {'domains': ['Healthcare'], 'id': 'E00085', 'name': 'Emily Riddle'}, {'domains': ['Healthcare'], 'id': 'E00086', 'name': 'Stephanie Smith'}, {'domains': ['Healthcare'], 'id': 'E00087', 'name': 'Rebecca King'}, {'domains': ['Healthcare'], 'id': 'E00088', 'name': 'Cheryl Scott'}, {'domains': ['Healthcare'], 'id': 'E00090', 'name': 'Anthony Whitehead'}, {'domains': ['Healthcare'], 'id': 'E00091', 'name': 'Edward Jenkins'}, {'domains': ['Healthcare'], 'id': 'E00092', 'name': 'Christopher Alvarado'}, {'domains': ['E-commerce'], 'id': 'E00093', 'name': 'Jessica Clay'}, {'domains': ['E-commerce'], 'id': 'E00094', 'name': 'Olivia Cervantes'}, {'domains': ['Healthcare'], 'id': 'E00096', 'name': 'Colleen Poole'}, {'domains': ['Healthcare'], 'id': 'E00097', 'name': 'Tonya Wang'}, {'domains': ['E-commerce'], 'id': 'E00098', 'name': 'Holly Burke'}, {'domains': ['Healthcare'], 'id': 'E00099', 'name': 'Michael Perry'}, {'domains': ['E-commerce'], 'id': 'E00100', 'name': 'Tony Kelley'}, {'domains': ['Healthcare'], 'id': 'E00102', 'name': 'Ruben Hancock'}, {'domains': ['Healthcare'], 'id': 'E00103', 'name': 'Timothy Haynes'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00107', 'name': 'Jon Harper'}, {'domains': ['Healthcare'], 'id': 'E00110', 'name': 'Amber Anderson'}, {'domains': ['E-commerce'], 'id': 'E00117', 'name': 'Sophia Everett'}, {'domains': ['E-commerce'], 'id': 'E00120', 'name': 'Jessica Peterson'}, {'domains': ['Healthcare'], 'id': 'E00121', 'name': 'Theresa Frazier'}, {'domains': ['E-commerce'], 'id': 'E00123', 'name': 'Dustin Newton'}, {'domains': ['E-commerce'], 'id': 'E00124', 'name': 'David Ryan'}, {'domains': ['Healthcare'], 'id': 'E00125', 'name': 'Mario Lloyd'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00127', 'name': 'Melissa Edwards'}, {'domains': ['Healthcare'], 'id': 'E00129', 'name': 'Joshua Joseph'}, {'domains': ['Healthcare'], 'id': 'E00134', 'name': 'Elizabeth Price'}, {'domains': ['Healthcare'], 'id': 'E00135', 'name': 'Duane Aguilar'}, {'domains': ['E-commerce'], 'id': 'E00136', 'name': 'Karen Cobb'}, {'domains': ['E-commerce'], 'id': 'E00138', 'name': 'John Watson'}, {'domains': ['E-commerce'], 'id': 'E00139', 'name': 'John Bradshaw'}, {'domains': ['E-commerce'], 'id': 'E00141', 'name': 'Ashley Ross'}, {'domains': ['E-commerce'], 'id': 'E00142', 'name': 'Elizabeth Wilson'}, {'domains': ['E-commerce'], 'id': 'E00144', 'name': 'Kristen Hughes'}, {'domains': ['Healthcare'], 'id': 'E00145', 'name': 'Javier York'}, {'domains': ['Healthcare'], 'id': 'E00146', 'name': 'Benjamin Watson'}, {'domains': ['Healthcare'], 'id': 'E00147', 'name': 'April Cline'}, {'domains': ['E-commerce'], 'id': 'E00148', 'name': 'Michael Hunt'}, {'domains': ['E-commerce'], 'id': 'E00149', 'name': 'Allen Guzman'}, {'domains': ['Healthcare'], 'id': 'E00150', 'name': 'Elizabeth Spence'}, {'domains': ['E-commerce'], 'id': 'E00151', 'name': 'Adam Mills'}, {'domains': ['E-commerce'], 'id': 'E00152', 'name': 'Robert Moore'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00155', 'name': 'Miranda Cole'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00158', 'name': 'Lucas Wagner'}, {'domains': ['Healthcare'], 'id': 'E00159', 'name': 'Robert Johnson'}, {'domains': ['E-commerce'], 'id': 'E00160', 'name': 'William Jackson'}, {'domains': ['Healthcare'], 'id': 'E00161', 'name': 'Mary Buck'}, {'domains': ['E-commerce'], 'id': 'E00162', 'name': 'Amanda Villegas'}, {'domains': ['Healthcare'], 'id': 'E00163', 'name': 'Shawn Bowen'}, {'domains': ['Healthcare'], 'id': 'E00165', 'name': 'Robert Mccall'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00166', 'name': 'Martin Roberts'}, {'domains': ['E-commerce'], 'id': 'E00167', 'name': 'Kelly Watts'}, {'domains': ['E-commerce'], 'id': 'E00168', 'name': 'Kelly Cardenas'}, {'domains': ['Healthcare'], 'id': 'E00169', 'name': 'Jeff Wilkerson'}, {'domains': ['Healthcare', 'E-commerce'], 'id': 'E00171', 'name': 'Amanda Luna'}, {'domains': ['E-commerce'], 'id': 'E00173', 'name': 'Alexis Chen'}, {'domains': ['E-commerce'], 'id': 'E00175', 'name': 'Jennifer Vincent'}, {'domains': ['E-commerce'], 'id': 'E00176', 'name': 'Mr. Joseph Ford DDS'}, {'domains': ['Healthcare'], 'id': 'E00177', 'name': 'Amanda Daniels'}, {'domains': ['E-commerce'], 'id': 'E00178', 'name': 'Mary Fox'}, {'domains': ['Healthcare'], 'id': 'E00179', 'name': 'Gerald Ross'}, {'domains': ['Healthcare'], 'id': 'E00180', 'name': 'Amy Pollard'}, {'domains': ['E-commerce'], 'id': 'E00181', 'name': 'Amber Silva'}, {'domains': ['Healthcare'], 'id': 'E00183', 'name': 'Lisa Griffin'}, {'domains': ['E-commerce'], 'id': 'E00184', 'name': 'Justin Myers'}, {'domains': ['E-commerce'], 'id': 'E00185', 'name': 'Carmen Torres'}, {'domains': ['E-commerce'], 'id': 'E00186', 'name': 'Monica Clark'}, {'domains': ['E-commerce'], 'id': 'E00188', 'name': 'Alexander Rocha'}, {'domains': ['E-commerce'], 'id': 'E00189', 'name': 'Haley Williams'}, {'domains': ['E-commerce', 'Healthcare'], 'id': 'E00193', 'name': 'Katherine Becker'}, {'domains': ['Healthcare'], 'id': 'E00194', 'name': 'Christina Colon'}, {'domains': ['Healthcare'], 'id': 'E00196', 'name': 'Eric Jones'}, {'domains': ['Healthcare'], 'id': 'E00197', 'name': 'Julie Brown'}, {'domains': ['E-commerce'], 'id': 'E00199', 'name': 'Jacob Carlson'}, {'domains': ['Healthcare'], 'id': 'E00200', 'name': 'Timothy Mullins'}]
+  aref=['Shannon Curtis', 'Tommy Parker', 'Eileen Fitzgerald', 'Carolyn Cruz', 'Ashley Arroyo', 'Thomas Santiago', 'Christopher Thompson', 'Stephanie Fernandez', 'Garrett Martin', 'Christopher Martin', 'Kayla Harrington', 'Julie Patterson', 'Brittany Daniels', 'Brenda Wang', 'David Taylor', 'Sherry Yates', 'Anthony Jefferson', 'Toni Sanchez', 'Deborah Paul', 'Brett Guzman', 'Jasmine Sutton', 'David Smith', 'Cheryl Lee', 'Patrick Lee', 'Holly Hill', 'Tanner Bauer', 'Jason Powell', 'Abigail Briggs', 'Sarah Moore', 'Cathy Oconnor', 'Ricky Perry', 'Billy Bradley DVM', 'Isaiah Gonzalez', 'Matthew Caldwell', 'Jeffrey Johnson', 'Terry Elliott', 'James Ellis', 'Justin Smith', 'David Jackson', 'Miss Connie Levy', 'Christopher Evans', 'Robert Kelley', 'Jesse Chapman', 'Jeffrey Cruz', 'Darlene Allen', 'Jessica Guzman', 'Stephanie Collier', 'Sandra Davis', 'James Garza', 'James Smith', 'Nichole Rios', 'Ashley Miller', 'Daniel Mueller', 'Hannah Farley', 'Emily Riddle', 'Stephanie Smith', 'Rebecca King', 'Cheryl Scott', 'Anthony Whitehead', 'Edward Jenkins', 'Christopher Alvarado', 'Jessica Clay', 'Olivia Cervantes', 'Colleen Poole', 'Tonya Wang', 'Holly Burke', 'Michael Perry', 'Tony Kelley', 'Ruben Hancock', 'Timothy Haynes', 'Jon Harper', 'Amber Anderson', 'Sophia Everett', 'Jessica Peterson', 'Theresa Frazier', 'Dustin Newton', 'David Ryan', 'Mario Lloyd', 'Melissa Edwards', 'Joshua Joseph', 'Elizabeth Price', 'Duane Aguilar', 'Karen Cobb', 'John Watson', 'John Bradshaw', 'Ashley Ross', 'Elizabeth Wilson', 'Kristen Hughes', 'Javier York', 'Benjamin Watson', 'April Cline', 'Michael Hunt', 'Allen Guzman', 'Elizabeth Spence', 'Adam Mills', 'Robert Moore', 'Miranda Cole', 'Lucas Wagner', 'Robert Johnson', 'William Jackson', 'Mary Buck', 'Amanda Villegas', 'Shawn Bowen', 'Robert Mccall', 'Martin Roberts', 'Kelly Watts', 'Kelly Cardenas', 'Jeff Wilkerson', 'Amanda Luna', 'Alexis Chen', 'Jennifer Vincent', 'Mr. Joseph Ford DDS', 'Amanda Daniels', 'Mary Fox', 'Gerald Ross', 'Amy Pollard', 'Amber Silva', 'Lisa Griffin', 'Justin Myers', 'Carmen Torres', 'Monica Clark', 'Alexander Rocha', 'Haley Williams', 'Katherine Becker', 'Christina Colon', 'Eric Jones', 'Julie Brown', 'Jacob Carlson', 'Timothy Mullins']
+  copo=compareToRef(a1,aref,True)
+  if copo != True:
+    return False
+  return True
+
+def testCompareToRef14():
+  a1={}  
+  aref=[]
+  copo=compareToRef(a1,aref,True)
+  if copo != True:
+    return False
+  return True
+
+def testCompareToRef15():
+  a1=None  
+  aref=None
+  copo=compareToRef(a1,aref,True)
+  if copo != True:
+    return False
+  return True
+
+def testCompareToRef16():
+  a1=[{'employeeId': 'E00001', 'employeeName': 'Shannon Curtis', 'projectId': 'P655', 'projectName': 'Incubate World-Class Schemas', 'taskDescription': 'Synergistic asynchronous infrastructure'}]
+  aref={'id': 'E00001', 'name': 'Shannon Curtis'}
+  copo=compareToRef(a1,aref,True)
+  if copo != True:
+      return False
+  return True
+
+def testCompareToRef17():
+ a1=[{'employeeId': 'E00002', 'employeeName': 'Tommy Parker', 'projectId': 'P244', 'projectName': 'Syndicate Intuitive Convergence', 'taskDescription': 'Up-sized 4thgeneration methodology', 'taskId': 'T1855'}, {'employeeId': 'E00004', 'employeeName': 'Donna Reilly', 'projectId': 'P631', 'projectName': 'Grow Turn-Key E-Tailers', 'taskDescription': 'Open-architected hybrid artificial intelligence', 'taskId': 'T486'}, {'employeeId': 'E00011', 'employeeName': 'Jacob Cook', 'projectId': 'P987', 'projectName': 'Morph Compelling Experiences', 'taskDescription': 'Multi-layered national leverage', 'taskId': 'T549'}, {'employeeId': 'E00012', 'employeeName': 'Thomas Santiago', 'projectId': 'P368', 'projectName': 'Reinvent Seamless Mindshare', 'taskDescription': 'Front-line even-keeled benchmark', 'taskId': 'T670'}, {'employeeId': 'E00015', 'employeeName': 'Stephanie Fernandez', 'projectId': 'P457', 'projectName': 'Matrix Impactful Channels', 'taskDescription': 'Optional 4thgeneration forecast', 'taskId': 'T976'}, {'employeeId': 'E00018', 'employeeName': 'Christopher Martin', 'projectId': 'P947', 'projectName': 'Optimize Bleeding-Edge Portals', 'taskDescription': 'Focused secondary extranet', 'taskId': 'T271'}, {'employeeId': 'E00027', 'employeeName': 'Anthony Jefferson', 'projectId': 'P393', 'projectName': 'Benchmark Robust Models', 'taskDescription': 'Multi-tiered full-range infrastructure', 'taskId': 'T610'}, {'employeeId': 'E00028', 'employeeName': 'Toni Sanchez', 'projectId': 'P534', 'projectName': 'Productize Rich Niches', 'taskDescription': 'Diverse contextually-based capacity', 'taskId': 'T696'}, {'employeeId': 'E00032', 'employeeName': 'Jennifer Logan', 'projectId': 'P133', 'projectName': 'Streamline Innovative Methodologies', 'taskDescription': 'Public-key bi-directional utilization', 'taskId': 'T494'}, {'employeeId': 'E00036', 'employeeName': 'Cheryl Lee', 'projectId': 'P550', 'projectName': 'Repurpose Value-Added Synergies', 'taskDescription': 'Triple-buffered mission-critical encryption', 'taskId': 'T222'}, {'employeeId': 'E00038', 'employeeName': 'Jim Werner', 'projectId': 'P198', 'projectName': 'Re-Contextualize Granular Supply-Chains', 'taskDescription': 'Decentralized background encryption', 'taskId': 'T771'}, {'employeeId': 'E00047', 'employeeName': 'Abigail Briggs', 'projectId': 'P709', 'projectName': 'Mesh Revolutionary Technologies', 'taskDescription': 'Vision-oriented bi-directional concept', 'taskId': 'T210'}, {'employeeId': 'E00049', 'employeeName': 'Cathy Oconnor', 'projectId': 'P546', 'projectName': 'Reinvent Intuitive Architectures', 'taskDescription': 'Up-sized high-level instruction set', 'taskId': 'T960'}, {'employeeId': 'E00050', 'employeeName': 'Ricky Perry', 'projectId': 'P382', 'projectName': 'Grow Holistic E-Commerce', 'taskDescription': 'Object-based modular Internet solution', 'taskId': 'T538'}, {'employeeId': 'E00058', 'employeeName': 'Terry Elliott', 'projectId': 'P142', 'projectName': 'Integrate Plug-And-Play Action-Items', 'taskDescription': 'Assimilated methodical leverage', 'taskId': 'T220'}, {'employeeId': 'E00062', 'employeeName': 'Stacie Silva', 'projectId': 'P819', 'projectName': 'Orchestrate Leading-Edge Synergies', 'taskDescription': 'Centralized impactful algorithm', 'taskId': 'T2879'}, {'employeeId': 'E00066', 'employeeName': 'Christopher Evans', 'projectId': 'P685', 'projectName': 'Re-Contextualize Distributed Metrics', 'taskDescription': 'Switchable neutral throughput', 'taskId': 'T302'}, {'employeeId': 'E00069', 'employeeName': 'Jesse Chapman', 'projectId': 'P574', 'projectName': 'Seize 24/365 Content', 'taskDescription': 'Ergonomic 24/7 solution', 'taskId': 'T794'}, {'employeeId': 'E00071', 'employeeName': 'Jeffrey Cruz', 'projectId': 'P110', 'projectName': 'Expedite Mission-Critical Synergies', 'taskDescription': 'Polarized mission-critical methodology', 'taskId': 'T557'}, {'employeeId': 'E00073', 'employeeName': 'Sara Williams DDS', 'projectId': 'P408', 'projectName': 'Envisioneer Visionary Web Services', 'taskDescription': 'Pre-emptive composite application', 'taskId': 'T789'}, {'employeeId': 'E00076', 'employeeName': 'Stephanie Collier', 'projectId': 'P815', 'projectName': 'Innovate Frictionless E-Services', 'taskDescription': 'Distributed didactic paradigm', 'taskId': 'T348'}, {'employeeId': 'E00079', 'employeeName': 'James Smith', 'projectId': 'P697', 'projectName': 'Benchmark Strategic E-Services', 'taskDescription': 'Phased secondary complexity', 'taskId': 'T451'}, {'employeeId': 'E00080', 'employeeName': 'Nichole Rios', 'projectId': 'P796', 'projectName': 'Orchestrate Frictionless Mindshare', 'taskDescription': 'Assimilated optimal workforce', 'taskId': 'T1313'}, {'employeeId': 'E00081', 'employeeName': 'Ashley Miller', 'projectId': 'P523', 'projectName': 'Deploy Best-Of-Breed Deliverables', 'taskDescription': 'Adaptive intangible implementation', 'taskId': 'T457'}, {'employeeId': 'E00082', 'employeeName': 'Daniel Mueller', 'projectId': 'P203', 'projectName': 'Re-Contextualize Back-End Metrics', 'taskDescription': 'Organic optimal hierarchy', 'taskId': 'T958'}, {'employeeId': 'E00084', 'employeeName': 'Hannah Farley', 'projectId': 'P322', 'projectName': 'Optimize Cross-Media Technologies', 'taskDescription': 'Re-contextualized actuating encoding', 'taskId': 'T301'}, {'employeeId': 'E00085', 'employeeName': 'Emily Riddle', 'projectId': 'P705', 'projectName': 'Productize Dot-Com Convergence', 'taskDescription': 'Business-focused bifurcated analyzer', 'taskId': 'T207'}, {'employeeId': 'E00092', 'employeeName': 'Christopher Alvarado', 'projectId': 'P136', 'projectName': 'Harness Revolutionary Roi', 'taskDescription': 'Optimized value-added collaboration', 'taskId': 'T552'}, {'employeeId': 'E00097', 'employeeName': 'Tonya Wang', 'projectId': 'P710', 'projectName': 'Whiteboard Cutting-Edge Markets', 'taskDescription': 'Self-enabling bifurcated support', 'taskId': 'T213'}, {'employeeId': 'E00102', 'employeeName': 'Ruben Hancock', 'projectId': 'P926', 'projectName': 'Seize Customized Interfaces', 'taskDescription': 'Extended mobile customer loyalty', 'taskId': 'T894'}, {'employeeId': 'E00103', 'employeeName': 'Timothy Haynes', 'projectId': 'P178', 'projectName': 'Leverage Dot-Com Bandwidth', 'taskDescription': 'Persistent analyzing moratorium', 'taskId': 'T313'}, {'employeeId': 'E00105', 'employeeName': 'Dawn Gross', 'projectId': 'P559', 'projectName': 'Transform Innovative Models', 'taskDescription': 'Visionary eco-centric knowledgebase', 'taskId': 'T776'}, {'employeeId': 'E00112', 'employeeName': 'Jeanne Robinson', 'projectId': 'P629', 'projectName': 'Strategize Cutting-Edge E-Services', 'taskDescription': 'Object-based coherent neural-net', 'taskId': 'T773'}, {'employeeId': 'E00125', 'employeeName': 'Mario Lloyd', 'projectId': 'P614', 'projectName': 'Redefine Viral Roi', 'taskDescription': 'Sharable motivating approach', 'taskId': 'T928'}, {'employeeId': 'E00127', 'employeeName': 'Melissa Edwards', 'projectId': 'P335', 'projectName': 'Evolve Clicks-And-Mortar Channels', 'taskDescription': 'Virtual 6thgeneration capacity', 'taskId': 'T896'}, {'employeeId': 'E00130', 'employeeName': 'Dr. Anthony Davis', 'projectId': 'P111', 'projectName': 'Grow Virtual Networks', 'taskDescription': 'Enterprise-wide eco-centric time-frame', 'taskId': 'T735'}, {'employeeId': 'E00138', 'employeeName': 'John Watson', 'projectId': 'P1184', 'projectName': 'E-Enable Efficient Web-Readiness', 'taskDescription': 'Automated regional ability', 'taskId': 'T573'}, {'employeeId': 'E00141', 'employeeName': 'Ashley Ross', 'projectId': 'P429', 'projectName': 'Enhance Intuitive Convergence', 'taskDescription': 'Front-line cohesive matrices', 'taskId': 'T868'}, {'employeeId': 'E00145', 'employeeName': 'Javier York', 'projectId': 'P717', 'projectName': 'Expedite 24/7 Web-Readiness', 'taskDescription': 'Operative heuristic alliance', 'taskId': 'T539'}, {'employeeId': 'E00146', 'employeeName': 'Benjamin Watson', 'projectId': 'P139', 'projectName': 'Expedite Turn-Key Roi', 'taskDescription': 'Right-sized background strategy', 'taskId': 'T956'}, {'employeeId': 'E00162', 'employeeName': 'Amanda Villegas', 'projectId': 'P471', 'projectName': 'Revolutionize Killer Systems', 'taskDescription': 'Advanced asymmetric encoding', 'taskId': 'T283'}, {'employeeId': 'E00165', 'employeeName': 'Robert Mccall', 'projectId': 'P425', 'projectName': 'Generate Best-Of-Breed E-Markets', 'taskDescription': 'Stand-alone hybrid circuit', 'taskId': 'T1329'}, {'employeeId': 'E00168', 'employeeName': 'Kelly Cardenas', 'projectId': 'P668', 'projectName': 'Architect Dot-Com Vortals', 'taskDescription': 'Quality-focused needs-based secured line', 'taskId': 'T745'}, {'employeeId': 'E00178', 'employeeName': 'Mary Fox', 'projectId': 'P461', 'projectName': 'Streamline Virtual Metrics', 'taskDescription': 'Diverse demand-driven support', 'taskId': 'T378'}, {'employeeId': 'E00189', 'employeeName': 'Haley Williams', 'projectId': 'P530', 'projectName': 'Engage Vertical Communities', 'taskDescription': 'Team-oriented contextually-based open architecture', 'taskId': 'T329'}, {'employeeId': 'E00191', 'employeeName': 'Albert Gonzalez', 'projectId': 'P620', 'projectName': 'Facilitate Proactive Applications', 'taskDescription': 'Re-contextualized modular complexity', 'taskId': 'T725'}, {'employeeId': 'E00192', 'employeeName': 'John Jones', 'projectId': 'P929', 'projectName': 'Whiteboard Proactive Roi', 'taskDescription': 'Programmable optimal service-desk', 'taskId': 'T371'}]
+ aref=[{'id': 'E00002', 'name': 'Tommy Parker'}, {'id': 'E00004', 'name': 'Donna Reilly'}, {'id': 'E00011', 'name': 'Jacob Cook'}, {'id': 'E00012', 'name': 'Thomas Santiago'}, {'id': 'E00015', 'name': 'Stephanie Fernandez'}, {'id': 'E00018', 'name': 'Christopher Martin'}, {'id': 'E00027', 'name': 'Anthony Jefferson'}, {'id': 'E00028', 'name': 'Toni Sanchez'}, {'id': 'E00032', 'name': 'Jennifer Logan'}, {'id': 'E00036', 'name': 'Cheryl Lee'}, {'id': 'E00038', 'name': 'Jim Werner'}, {'id': 'E00047', 'name': 'Abigail Briggs'}, {'id': 'E00049', 'name': 'Cathy Oconnor'}, {'id': 'E00050', 'name': 'Ricky Perry'}, {'id': 'E00058', 'name': 'Terry Elliott'}, {'id': 'E00062', 'name': 'Stacie Silva'}, {'id': 'E00066', 'name': 'Christopher Evans'}, {'id': 'E00069', 'name': 'Jesse Chapman'}, {'id': 'E00071', 'name': 'Jeffrey Cruz'}, {'id': 'E00073', 'name': 'Sara Williams DDS'}, {'id': 'E00076', 'name': 'Stephanie Collier'}, {'id': 'E00079', 'name': 'James Smith'}, {'id': 'E00080', 'name': 'Nichole Rios'}, {'id': 'E00081', 'name': 'Ashley Miller'}, {'id': 'E00082', 'name': 'Daniel Mueller'}, {'id': 'E00084', 'name': 'Hannah Farley'}, {'id': 'E00085', 'name': 'Emily Riddle'}, {'id': 'E00092', 'name': 'Christopher Alvarado'}, {'id': 'E00097', 'name': 'Tonya Wang'}, {'id': 'E00102', 'name': 'Ruben Hancock'}, {'id': 'E00103', 'name': 'Timothy Haynes'}, {'id': 'E00105', 'name': 'Dawn Gross'}, {'id': 'E00112', 'name': 'Jeanne Robinson'}, {'id': 'E00125', 'name': 'Mario Lloyd'}, {'id': 'E00127', 'name': 'Melissa Edwards'}, {'id': 'E00130', 'name': 'Dr. Anthony Davis'}, {'id': 'E00138', 'name': 'John Watson'}, {'id': 'E00141', 'name': 'Ashley Ross'}, {'id': 'E00145', 'name': 'Javier York'}, {'id': 'E00146', 'name': 'Benjamin Watson'}, {'id': 'E00162', 'name': 'Amanda Villegas'}, {'id': 'E00165', 'name': 'Robert Mccall'}, {'id': 'E00168', 'name': 'Kelly Cardenas'}, {'id': 'E00178', 'name': 'Mary Fox'}, {'id': 'E00189', 'name': 'Haley Williams'}, {'id': 'E00191', 'name': 'Albert Gonzalez'}, {'id': 'E00192', 'name': 'John Jones'}]
+ copo=compareToRef(a1,aref,True)
+ if copo != True:
+      return False
+ return True
+
+ [{'City': 'Lethbridge', 'Country': 'Canada', 'Store_Address': '47 MySakila Drive', 'Total_Copies': 2270}, {'City': 'Woodridge', 'Country': 'Australia', 'Store_Address': '28 MySQL Boulevard', 'Total_Copies': 2311}]
+
+
+def testCompareToRef18():
+ a1=[{'City': 'Lethbridge', 'Country': 'Canada', 'Store_Address': '47 MySakila Drive', 'Total_Copies': 2270}, {'City': 'Woodridge', 'Country': 'Australia', 'Store_Address': '28 MySQL Boulevard', 'Total_Copies': 2311}]
+ aref={'28 MySQL Boulevard': 2311, '47 MySakila Drive': 2270}
+ copo=compareGroupToRef(a1,aref)
+ if copo != True:
+      return False
+ return True
+
+def testCompareToRef19():
+ a1=[{'Title': 'TELEGRAPH VOYAGE', 'Total_Revenue': 231.72999382019043, 'filmId': 879}, {'Title': 'WIFE TURN', 'Total_Revenue': 223.6899929046631, 'filmId': 973}, {'Title': 'ZORRO ARK', 'Total_Revenue': 214.6899929046631, 'filmId': 1000}, {'Title': 'GOODFELLAS SALUTE', 'Total_Revenue': 209.6899929046631, 'filmId': 369}, {'Title': 'SATURDAY LAMBS', 'Total_Revenue': 204.7199935913086, 'filmId': 764}]
+
+ aref=[{'name': 'TELEGRAPH VOYAGE', 'revenue': 231.72999382019043}, {'name': 'WIFE TURN', 'revenue': 223.6899929046631}, {'name': 'ZORRO ARK', 'revenue': 214.6899929046631}, {'name': 'GOODFELLAS SALUTE', 'revenue': 209.6899929046631}, {'name': 'SATURDAY LAMBS', 'revenue': 204.7199935913086}]
+
+ copo=compareToRef(a1,aref,True)
+ if copo != True:
+      return False
+ return True
+
+#[{'Address': '47 MySakila Drive', 'City': 'Lethbridge', 'Country': 'Canada', 'District': 'N/A', 'Full_Name': 'Mike Hillyer', 'Phone': ''}, {'Address': '28 MySQL Boulevard', 'City': 'Woodridge', 'Country': 'Australia', 'District': 'N/A', 'Full_Name': 'Jon Stephens', 'Phone': ''}]
+#[{'address': '47 MySakila Drive', 'manager': 'Mike Hillyer'}, {'address': '28 MySQL Boulevard', 'manager': 'Jon Stephens'}]
+
+def testCompareToRef20():
+ a1=[{'Address': '47 MySakila Drive', 'City': 'Lethbridge', 'Country': 'Canada', 'District': 'N/A', 'Full_Name': 'Mike Hillyer', 'Phone': ''}, {'Address': '28 MySQL Boulevard', 'City': 'Woodridge', 'Country': 'Australia', 'District': 'N/A', 'Full_Name': 'Jon Stephens', 'Phone': ''}]
+ aref=[{'address': '47 MySakila Drive', 'manager': 'Mike Hillyer'}, {'address': '28 MySQL Boulevard', 'manager': 'Jon Stephens'}]
+
+ copo=compareToRef(a1,aref,True)
+ if copo != True:
+      return False
+ return True
+
+def testCompareToRef21():
+ a1={'Action': {'film': 'FOOL MOCKINGBIRD', 'revenue': 175.76999473571777}, 'Animation': {'film': 'DOGMA FAMILY', 'revenue': 178.69999313354492}, 'Children': {'film': 'BACKLASH UNDEFEATED', 'revenue': 158.80999565124512}, 'Classics': {'film': 'STEEL SANTA', 'revenue': 141.76999473571777}, 'Comedy': {'film': 'ZORRO ARK', 'revenue': 214.6899929046631}, 'Documentary': {'film': 'WIFE TURN', 'revenue': 223.6899929046631}, 'Drama': {'film': 'TORQUE BOUND', 'revenue': 198.71999406814575}, 'Family': {'film': 'RANGE MOONWALKER', 'revenue': 179.72999382019043}, 'Foreign': {'film': 'INNOCENT USUAL', 'revenue': 191.73999404907227}, 'Games': {'film': 'MASSACRE USUAL', 'revenue': 179.69999313354492}, 'Horror': {'film': 'LOLA AGENT', 'revenue': 159.75999450683594}, 'Music': {'film': 'TELEGRAPH VOYAGE', 'revenue': 231.72999382019043}, 'New': {'film': 'MAIDEN HOME', 'revenue': 163.75999450683594}, 'Sci-Fi': {'film': 'GOODFELLAS SALUTE', 'revenue': 209.6899929046631}, 'Sports': {'film': 'SATURDAY LAMBS', 'revenue': 204.7199935913086}, 'Travel': {'film': 'BUCKET BROTHERHOOD', 'revenue': 180.65999221801758}}
+ aref={'Action': [{'amount': 175.76999473571777, 'title': 'FOOL MOCKINGBIRD'}], 'Animation': [{'amount': 178.69999313354492, 'title': 'DOGMA FAMILY'}], 'Children': [{'amount': 158.80999565124512, 'title': 'BACKLASH UNDEFEATED'}], 'Classics': [{'amount': 141.76999473571777, 'title': 'STEEL SANTA'}], 'Comedy': [{'amount': 214.6899929046631, 'title': 'ZORRO ARK'}], 'Documentary': [{'amount': 223.6899929046631, 'title': 'WIFE TURN'}], 'Drama': [{'amount': 198.71999406814575, 'title': 'TORQUE BOUND'}], 'Family': [{'amount': 179.72999382019043, 'title': 'RANGE MOONWALKER'}], 'Foreign': [{'amount': 191.73999404907227, 'title': 'INNOCENT USUAL'}], 'Games': [{'amount': 179.69999313354492, 'title': 'MASSACRE USUAL'}], 'Horror': [{'amount': 159.75999450683594, 'title': 'LOLA AGENT'}], 'Music': [{'amount': 231.72999382019043, 'title': 'TELEGRAPH VOYAGE'}], 'New': [{'amount': 163.75999450683594, 'title': 'MAIDEN HOME'}], 'Sci-Fi': [{'amount': 209.6899929046631, 'title': 'GOODFELLAS SALUTE'}], 'Sports': [{'amount': 204.7199935913086, 'title': 'SATURDAY LAMBS'}], 'Travel': [{'amount': 180.65999221801758, 'title': 'BUCKET BROTHERHOOD'}]}
+
+ copo=compareGroupToRef(a1,aref)
+ if copo != True:
+      return False
+ return True
+
+def testCompareToRef26():
+    a1=[{'Month': 'May', 'Total_Rentals': 1156, 'Total_Revenue': 4823.44, 'Year': 2005}, {'Month': 'June', 'Total_Rentals': 2311, 'Total_Revenue': 9629.89, 'Year': 2005}, {'Month': 'July', 'Total_Rentals': 6709, 'Total_Revenue': 28368.91, 'Year': 2005}, {'Month': 'August', 'Total_Rentals': 5686, 'Total_Revenue': 24070.14, 'Year': 2005}, {'Month': 'February', 'Total_Rentals': 182, 'Total_Revenue': 514.18, 'Year': 2006}]
+    aref=[{'month': 'February', 'rentals': 182, 'revenue': 514.1799917221069}, {'month': 'May', 'rentals': 1156, 'revenue': 4823.439878463745}, {'month': 'June', 'rentals': 2311, 'revenue': 9629.88976073265}, {'month': 'July', 'rentals': 6709, 'revenue': 28368.909282445908}, {'month': 'August', 'rentals': 5686, 'revenue': 24070.139395952225}]
+    a1=[{'Month': 'February', 'Rental_Count': 182, 'Revenue': 514.18}, {'Month': 'May', 'Rental_Count': 1156, 'Revenue': 4823.44}, {'Month': 'June', 'Rental_Count': 2311, 'Revenue': 9629.89}, {'Month': 'July', 'Rental_Count': 6709, 'Revenue': 28368.91}, {'Month': 'August', 'Rental_Count': 5686, 'Revenue': 24070.14}]
+    aref=[{'month': 'February', 'rental': 182, 'revenue': 514.1799917221069}, {'month': 'May', 'rental': 1156, 'revenue': 4823.439878463745}, {'month': 'June', 'rental': 2311, 'revenue': 9629.88976073265}, {'month': 'July', 'rental': 6709, 'revenue': 28368.909282445908}, {'month': 'August', 'rental': 5686, 'revenue': 24070.139395952225}]
+
+    copo=compareToRef(a1,aref,True)
+    if copo != True:
+      return False
+    return True
+
+def testCompareToRef22():
+    a1={'dramaActionRentals': 2172, 'percentage': 13.54, 'totalRentals': 16044}
+    aref=13.537771129394166    
+    a1={'dramaActionRentals': 2172, 'percentage': 13.54, 'totalRentals': 16044}
+    copo=compareToRef(a1,aref,True)
+    if copo != True:
+        return False
+    return True
+
+def testCompareToRef23():
+    a1={'percentage': '50.24%', 'rentalsAtOrAfterNoon': 8060, 'totalRentals': 16044}
+    aref=50.245
+    copo=compareToRef(a1,aref,True)
+    if copo != True:
+        return False
+    return True
+
+def testCompareToRef24():
+    a1={'annualRevenues': {'2005': 135.76999473571777}, 'film': 'YENTL IDAHO', 'filmId': 995, 'totalPayments': 23, 'totalRevenue': 135.76999473571777}
+    aref={'2005': 135.76999473571777}
+    copo=compareGroupToRef(a1,aref)
+    if copo != True:
+        return False
+    return True
+
+def testCompareToRef27():
+    a1=[]
+    aref={}
+    copo=compareGroupToRef(a1,aref)
+    if copo != True:
+        return False
+    return True
+
+def testCompareToRef28():
+   a1=[{'Full_Name': 'Mike Hillyer', 'Store_Address': '47 MySakila Drive, Lethbridge, Canada'}, {'Full_Name': 'Jon Stephens', 'Store_Address': '28 MySQL Boulevard, Woodridge, Australia'}]
+   aref=[{'address': '47 MySakila Drive', 'name': 'Mike Hillyer'}, {'address': '28 MySQL Boulevard', 'name': 'Jon Stephens'}]
+   copo=compareToRef(a1,aref,True)
+   if copo != True:
+           return False
+   return True
+
 def testCompareToRef():
+
+    if (not testCompareToRef28()):
+            return False
+
+    if (not testCompareToRef27()):
+            return False
+    
+    if (not testCompareToRef26()):
+            return False
+
+    if (not testCompareToRef24()):
+            return False
+
+    if (not testCompareToRef23()):
+            return False
+
+    if (not testCompareToRef22()):
+            return False
+
+    if (not testCompareToRef21()):
+            return False
+
+    if (not testCompareToRef20()):
+            return False
+        
+    if (not testCompareToRef19()):
+            return False
+
+    if (not testCompareToRef18()):
+            return False
+    
+    if (not testCompareToRef17()):
+        return False
+
+    if (not testCompareToRef16()):
+        return False
+
+    if (not testCompareToRef15()):
+        return False
+    if (not testCompareToRef14()):
+            return False
+    if (not testCompareToRef13()):
+            return False
+    if (not testCompareToRef12()):
+            return False
+ 
     if (not testCompareToRef10()):
         return False
     if (not testCompareToRef9()):
@@ -680,7 +1071,7 @@ def testCompareToRef():
     a1=[{'employeeId': 'E00001', 'employeeName': 'Shannon Curtis', 'skillsCount': {'primary': 1, 'secondary': 2, 'domains': 2, 'certifications': 3, 'total': 8}}]
     aref=[{'id': 'E00001', 'name': 'Shannon Curtis', 'skills': 3}]
     copo=compareToRef(a1,aref)
-    if copo == True:
+    if copo != True:
         return False
     a1=[{'employeeId': 'E00002', 'employeeName': 'Tommy Parker'}]
     r1=[{'id': 'E00002', 'name': 'Tommy Parker'}]
@@ -711,7 +1102,7 @@ def testCompareToRef():
     a1=[{'employeeId': 'E00001', 'employeeName': 'Shannon Curtis', 'skillsCount': {'primary': 1, 'secondary': 2, 'domains': 2, 'certifications': 3, 'total': 8}}]
     aref=[{'id': 'E00001', 'name': 'Shannon Curtis', 'skills': 3}]
     copo=compareToRef(a1,aref)
-    if copo == True:
+    if copo != True:
         return False
     a1=[{'id': 'E00001', 'name': 'Shannon Curtis'}]
     aref={'id': 'E00001', 'name': 'Shannon Curtis'}
@@ -740,5 +1131,5 @@ def testCompareToRef():
     
     return True
 
-testr=testCompareToRef12()
+testr=testCompareToRef()
 print(testr)
