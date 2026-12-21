@@ -61,5 +61,5 @@ def test_equal01():
   return compare(a,b)
 
 
-if not test_equal01():
+if test_equal01():
   print("Error in compare function")
