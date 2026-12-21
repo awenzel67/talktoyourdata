@@ -1,33 +1,34 @@
-# Talk to your data
+# Talk to Your Data
 
-This repository contains sample code in different notebooks covering the theme of querying local data in SQL databases or JSON files. 
+This repository contains sample code in Jupyter notebooks and Python modules for querying local data in SQL databases or JSON files.
 
-The corresponding sample data and test cases can be found in the `data` folder.
+The corresponding sample data and test cases can be found in the `data` Git submodule  [text-to-query-benchmark](https://github.com/awenzel67/text-to-query-benchmark).
 
-Simple AI Agents to query your data in natural language:
+## Simple AI Agents
 
-* **single_js.ipynb**: Jupyter notebook showing a Langchain Agent talking to your JSON Data using JavaScript as query language.
+Simple AI agents to query your data in natural language:
 
-* **single_sql.ipynb**: Jupyter notebook showing a Langchain Agent talking to your SQL database using SQL as query language.
+* **`single_js.ipynb`**: Jupyter notebook showing a LangChain agent talking to your JSON data using JavaScript as the query language.
+* **`single_sql.ipynb`**: Jupyter notebook showing a LangChain agent talking to your SQL database using SQL as the query language.
 
+## Benchmarks
 
-Benchmarks of the AI Agents:
+Benchmarks of the AI agents:
 
-* **benchmark_js.ipynb**: Jupyter notebook running 100 test cases for JavaScript Agent.
+* **`benchmark_json.py`**: Python module running 100 test cases for the JavaScript agent.
+* **`benchmark_sql.py`**: Python module running 100 test cases for the SQL agent.
+* **`compare_sql_js.ipynb`**: Jupyter notebook with plots evaluating the SQL and JavaScript agents.
 
-* **benchmark_sql.ipynb**: Jupyter notebook running 100 test cases for SQL Agent.
+## Models and Requirements
 
-* **compare_sql_js.ipynb**: Jupyter notebook with plots evaluating SQL Agent and JavaScript Agent.
+The notebooks and Python modules are written for LangChain in Python using Mistral AI models. To use the notebooks as they are, you need an API key from Mistral AI.
 
-The notebooks are written for python LangChain using Mistral AI models. To use the notebooks as they are you need an API Key from Mistral AI.
+It is also possible to modify the notebooks so that they can be used with other models. Partially tested models include:
 
-It is also possible to modify the notebooks so that they can be used with other models. Partially tested are:
+* OpenAI: `gpt-5.4-mini`
+* Ollama: `gpt-oss:20b`
 
-* OpenAI: gpt-5.4-mini.
-* Ollama: gpt-oss:20b.
+For Ollama (`gpt-oss:20b`), you will find:
 
-For Ollama: gpt-oss:20b you will find:
-
-* **single_js_oss20.ipynb**: Jupyter notebook showing a Langchain Agent talking to your local JSON Data using JavaScript as query language and the OpenAI model gpt-oss:20b for local inference.
-
+* **`single_js_oss20..ipynb`**: Jupyter notebook showing a LangChain agent talking to your local JSON data using JavaScript as the query language and the OpenAI `gpt-oss:20b` model for local inference.
 

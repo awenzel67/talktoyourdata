@@ -19,6 +19,7 @@ import shutil
 
 
 data_base="sakila"
+#data_base="company"
 
 base_dir_queries="./data/db/sakila/questions/"
 base_dir="./data/db/sakila/dataset/json/"
@@ -53,7 +54,7 @@ def query_json_javascript(query: str) -> any:
 with open(schema_file) as f:
     jschema = json.load(f)  
 
-schema = json.dumps(jschema,indent=1)
+schema = json.dumps(jschema,indent=0)
 #print(schema)
 from datetime import date
 
@@ -113,11 +114,66 @@ The data follows this schema:
 
 """
 
+template_resoning =f"""
+You are a deterministic JavaScript query executor for a JSON data object. You translate natural language questions into precise JavaScript expressions. You are NOT a helpful assistant that tries to find alternative answers. You execute queries literally and return results exactly as they are—even if empty
+Today is: {isotoday}
+Consider all date values in data are after '1900-01-01' as valid!
+
+### JSON Schema:
+The data follows this schema:
+{schema}
+
+### Rules:
+1. **Data Access**:
+   - The JSON object is stored in a variable named `data`.
+   - The query result must be assigned to a variable named `result` (e.g., `var result = ...`).
+
+2. **Query Generation**:
+   - Only generate a JavaScript expression if the question can be answered using the provided schema.
+   - If the question **cannot** be answered (e.g., the data does not exist in the schema or the question is irrelevant), respond with:
+     *"This question cannot be answered with the available data."*
+
+3. **Tool Usage**:
+   - If the question is valid based on the data JsonSchema, use the tool:
+     `query_json_javascript` (returns data using the generated JavaScript query).
+   - Do **not** call the tool if the question is unanswerable based on the data JsonSchema.
+   - Fetch the data with a single query. Do not chain multiple queries or provide fallbacks.
+
+4. **Empty Results Are Correct Answers**:
+   - If a valid query matches no data, do NOT:
+        - Broaden, relax, or modify filter criteria to find "something"
+        - Assume the user made a mistake and "meant" something else
+        - Return alternative queries, suggestions, or explanations
+        - Chain multiple queries or provide fallbacks
+
+"""
+
+#template=template_resoning
+
+print(template)
+
+temp_dir="./temp/data"
+if (not os.path.exists(temp_dir)):
+    os.makedirs(temp_dir, exist_ok=True)
+
+model_name="mistral-large-2512xxx"#"mistral-medium-latest",#"mistral-large-latest",#"mistral-large-2512",
+experiment_name=model_name+"_medium"
+experiment_dir=temp_dir+"/"+experiment_name
+reasoning_effort="none"
+if model_name=="mistral-large-latest":
+    reasoning_effort="low"
+    
+if (os.path.exists(experiment_dir)):
+    shutil.rmtree(experiment_dir)
+
+if (not os.path.exists(experiment_dir)):
+    os.makedirs(experiment_dir, exist_ok=True)
 
 llmm = ChatMistralAI(
-    model="mistral-large-2512",
+    model=model_name,
     temperature=0,
     max_retries=3,
+    #reasoning_effort=reasoning_effort
     #model_kwargs={
     #    "reasoning_effort": "low"
     #}
@@ -139,18 +195,7 @@ for name in os.listdir(base_dir_queries):
             testConfig = yaml.safe_load(file)
         test_data.append(testConfig)
 
-temp_dir="./temp/data"
-if (not os.path.exists(temp_dir)):
-    os.makedirs(temp_dir, exist_ok=True)
 
-experiment_name="mistral-large-latest_js_1"
-experiment_dir=temp_dir+"/"+experiment_name
-
-if (os.path.exists(experiment_dir)):
-    shutil.rmtree(experiment_dir)
-
-if (not os.path.exists(experiment_dir)):
-    os.makedirs(experiment_dir, exist_ok=True)
 
 database_type="json_file"
 arg_category="base"
@@ -169,7 +214,7 @@ tags ={
 lastAnswerModel=None
 lastAnswerRef=None
 
-log_file=temp_dir+"/log_js_"+database_type+"_"+arg_category+".txt"
+log_file=temp_dir+"/log_js_"+data_base+"_"+experiment_name+".txt"
 
 # Writing text to a file (overwrites if exists)
 with open(log_file, "w", encoding="utf-8") as f:
@@ -263,6 +308,14 @@ def main():
                 system_prompt=template
             )
             #[1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1]
+#40
+#43
+#57
+#66
+#82
+#86
+#88
+#90
             total_tests=len(test_data)
             for i in range(0,100): # 35,40 [0, 1, 1, 0, 0]
                 print(i)
@@ -307,5 +360,5 @@ def main():
                 "tag5": tags["tag5"],
                 },index=test_id)
             df.to_pickle("./temp/data/result_js_"+ data_base+ "_" + experiment_name+ ".pkl")          
-
+           
 main()

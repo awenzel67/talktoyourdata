@@ -23,7 +23,8 @@ import pandas as pd
 import helper
 import shutil
 
-data_base="sakila" # sakila or company
+#data_base="company" # sakila or company
+data_base="sakila"
 
 base_dir_queries="./data/db/sakila/questions/"
 base_dir="./data/db/sakila/dataset/sqlite/"
@@ -102,10 +103,20 @@ Always use the available tools to fetch data.
 Only use the results from tools defined above to answer the question.
 DO NOT use sample data shown in the table definitions!
 DO NOT restrict the number of results with LIMIT clause!
+ALWAYS query the data with one tool call only!
 """
 
+temp_dir="./temp/data"
+if (not os.path.exists(temp_dir)):
+    os.makedirs(temp_dir, exist_ok=True)
+model_name="mistral-large-2512llllll"
+database_type="sql"
+arg_category="base"
+experiment_name=model_name+"_medium"
+experiment_dir=temp_dir+"/sql_"+experiment_name
+
 llmm = ChatMistralAI(
-    model="mistral-large-2512",
+    model=model_name,
     temperature=0,
     max_retries=2
 )
@@ -125,15 +136,6 @@ for name in os.listdir(base_dir_queries):
         with open(full_path, 'r') as file:
             testConfig = yaml.safe_load(file)
         test_data.append(testConfig)
-
-temp_dir="./temp/data"
-if (not os.path.exists(temp_dir)):
-    os.makedirs(temp_dir, exist_ok=True)
-
-database_type="sql_db"
-arg_category="base"
-experiment_name="mistral-large-latest_1"
-experiment_dir=temp_dir+"/"+experiment_name
 
 if (os.path.exists(experiment_dir)):
     shutil.rmtree(experiment_dir)
@@ -155,7 +157,7 @@ test_id=[]
 lastAnswerModel=None
 lastAnswerRef=None
 
-log_file=temp_dir+"/log_js_"+database_type+"_"+arg_category+".txt"
+log_file=temp_dir+"/log_sql_"+data_base+"_"+experiment_name+".txt"
 
 # Writing text to a file (overwrites if exists)
 with open(log_file, "w", encoding="utf-8") as f:
@@ -300,6 +302,6 @@ def main():
                  "tag4": tags["tag4"],
                  "tag5": tags["tag5"]
                 },index=test_id)
-            df.to_pickle("./temp/data/result_sql_"+ data_base + "_" + arg_category+ ".pkl")          
+            df.to_pickle("./temp/data/result_sql_"+ data_base + "_" + experiment_name+ ".pkl")          
 
 main()
